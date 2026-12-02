@@ -1,0 +1,14 @@
+{
+  "name": "Java Swing Banking System",
+  "image": "mcr.microsoft.com/devcontainers/java:17",
+  "features": {
+    "ghcr.io/devcontainers/features/desktop-lite:1": {}
+  },
+  "forwardPorts": [6080],
+  "portsAttributes": {
+    "6080": {
+      "label": "Swing GUI Desktop",
+      "onAutoForward": "openBrowser"
+    }
+  }
+}
