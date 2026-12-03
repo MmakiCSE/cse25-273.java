@@ -1,0 +1,12 @@
+2026-12-03 07:29:20.748948+02:00 jdbc[3]: exception
+org.h2.jdbc.JdbcSQLSyntaxErrorException: Table "CUSTOMERS" not found (this database is empty); SQL statement:
+INSERT INTO customers (firstname, surname, address, username, password) VALUES (?, ?, ?, ?, ?) [42104-252]
+2026-12-03 07:29:30.379597+02:00 jdbc[3]: exception
+org.h2.jdbc.JdbcSQLSyntaxErrorException: Table "CUSTOMERS" not found (this database is empty); SQL statement:
+INSERT INTO customers (firstname, surname, address, username, password) VALUES (?, ?, ?, ?, ?) [42104-252]
+2026-12-03 07:29:39.974819+02:00 jdbc[3]: exception
+org.h2.jdbc.JdbcSQLSyntaxErrorException: Table "CUSTOMERS" not found (this database is empty); SQL statement:
+INSERT INTO customers (firstname, surname, address, username, password) VALUES (?, ?, ?, ?, ?) [42104-252]
+2026-12-03 07:29:49.569477+02:00 jdbc[3]: exception
+org.h2.jdbc.JdbcSQLSyntaxErrorException: Table "CUSTOMERS" not found (this database is empty); SQL statement:
+INSERT INTO customers (firstname, surname, address, username, password) VALUES (?, ?, ?, ?, ?) [42104-252]
