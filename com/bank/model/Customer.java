@@ -5,15 +5,17 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Represents a Bank Customer who can own multiple accounts.
+ * Represents a bank customer, either an individual or a company.
+ * A customer can own multiple accounts.
  */
 public class Customer {
     private int customerId;
-    private String firstname;
-    private String surname;
+    private String firstname;   // individual first name, or company name
+    private String surname;     // individual surname, or company registration number
     private String address;
     private String username;
     private String password;
+    private String customerType = "INDIVIDUAL";   // or "COMPANY"
     private List<Account> accounts;
 
     public Customer(int customerId, String firstname, String surname, String address,
@@ -48,6 +50,10 @@ public class Customer {
     public String getAddress() { return address; }
     public String getUsername() { return username; }
     public String getPassword() { return password; }
+
+    public String getCustomerType() { return customerType; }
+    public void setCustomerType(String customerType) { this.customerType = customerType; }
+    public boolean isCompany() { return "COMPANY".equals(customerType); }
 
     public String getFullName() {
         return firstname + " " + surname;

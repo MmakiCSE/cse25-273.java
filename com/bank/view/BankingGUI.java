@@ -1,246 +1,348 @@
 package com.bank.view;
 
-import javax.swing.*;
-import java.awt.*;
+import java.awt.Component;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.event.ActionListener;
+import java.util.Arrays;
+import java.util.List;
 
-import com.bank.dao.DatabaseConnection;
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JPasswordField;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+
 import com.bank.controller.AccountController;
+import com.bank.controller.LoginController;
 import com.bank.dao.CustomerDAO;
-import com.bank.model.*;
+import com.bank.dao.DatabaseConnection;
+import com.bank.dao.ReportDAO;
+import com.bank.model.Account;
+import com.bank.model.Customer;
 
+/**
+ * Boundary class (GUI). Collects input and shows results.
+ * All business rules live in the controllers and model classes.
+ */
 public class BankingGUI extends JFrame {
 
-    private CustomerDAO customerDAO = new CustomerDAO();
-    private AccountController accountController = new AccountController();
+    private static final double INVESTMENT_MINIMUM = 500.00;
+    private static final String BRANCH = "Gaborone Main";
+
+    private final CustomerDAO customerDAO = new CustomerDAO();
+    private final LoginController loginController = new LoginController();
+    private final AccountController accountController = new AccountController();
+    private final ReportDAO reportDAO = new ReportDAO();
 
     private Customer customer;
 
-    // GUI components
+    private JComboBox<String> customerTypeBox;
     private JTextField firstName;
     private JTextField surname;
     private JTextField address;
     private JTextField username;
     private JPasswordField password;
-    private JTextField amount;
 
-    private JComboBox<String> accountType;
+    private JComboBox<String> accountTypeBox;
+    private JTextField employerName;
+    private JTextField employerAddress;
+    private JTextField amount;
 
     private JTextArea output;
 
     public BankingGUI() {
-
-        setTitle("Banking System");
-        setSize(450, 700);
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        super("Banking System");
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setSize(500, 760);
         setLocationRelativeTo(null);
 
-        JPanel panel = new JPanel();
-        panel.setLayout(new GridLayout(0, 1, 10, 10));
+        JPanel form = new JPanel();
+        form.setLayout(new BoxLayout(form, BoxLayout.Y_AXIS));
+        form.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
 
-        // Title
         JLabel title = new JLabel("BANKING SYSTEM");
         title.setFont(new Font("Arial", Font.BOLD, 22));
+        addRow(form, title);
 
-        // Customer details
-        firstName = new JTextField();
-        firstName.setBorder(BorderFactory.createTitledBorder("First Name"));
-
-        surname = new JTextField();
-        surname.setBorder(BorderFactory.createTitledBorder("Surname"));
-
-        address = new JTextField();
-        address.setBorder(BorderFactory.createTitledBorder("Address"));
-
-        username = new JTextField();
-        username.setBorder(BorderFactory.createTitledBorder("Username"));
-
+        // 1. Customer
+        addRow(form, header("1. Customer"));
+        customerTypeBox = new JComboBox<>(new String[]{"Individual", "Company"});
+        addRow(form, customerTypeBox);
+        firstName = field("First Name (or Company Name)");
+        addRow(form, firstName);
+        surname = field("Surname (or Registration Number)");
+        addRow(form, surname);
+        address = field("Address");
+        addRow(form, address);
+        username = field("Username");
+        addRow(form, username);
         password = new JPasswordField();
         password.setBorder(BorderFactory.createTitledBorder("Password"));
+        addRow(form, password);
+        addRow(form, button("Register Customer", e -> registerCustomer()));
+        addRow(form, button("Log In (existing customer)", e -> logIn()));
 
-        JButton register = new JButton("Register Customer");
+        // 2. Accounts
+        addRow(form, header("2. Accounts"));
+        accountTypeBox = new JComboBox<>(new String[]{"Savings", "Investment", "Cheque"});
+        addRow(form, accountTypeBox);
+        employerName = field("Employer / Company Name (Cheque only)");
+        addRow(form, employerName);
+        employerAddress = field("Employer Address (Cheque only)");
+        addRow(form, employerAddress);
+        addRow(form, button("Open Account (opening deposit from Amount box)", e -> openAccount()));
 
-        // Account selection
-        accountType = new JComboBox<>();
-
-        accountType.addItem("Savings");
-        accountType.addItem("Investment");
-        accountType.addItem("Cheque");
-
-        JButton openAccount = new JButton("Open Account");
-
-        // Transaction amount
-        amount = new JTextField();
-        amount.setBorder(BorderFactory.createTitledBorder("Amount"));
-
-        JButton deposit = new JButton("Deposit");
-        JButton withdraw = new JButton("Withdraw");
+        // 3. Transactions
+        addRow(form, header("3. Transactions"));
+        amount = field("Amount (BWP)");
+        addRow(form, amount);
+        addRow(form, button("Deposit", e -> deposit()));
+        addRow(form, button("Withdraw", e -> withdraw()));
+        addRow(form, button("Pay Monthly Interest", e -> payInterest()));
+        addRow(form, button("Show Balances & History", e -> showHistory()));
 
         // Output
-        output = new JTextArea();
+        addRow(form, header("Result"));
+        output = new JTextArea(10, 40);
         output.setEditable(false);
         output.setLineWrap(true);
+        output.setWrapStyleWord(true);
+        JScrollPane outputScroll = new JScrollPane(output);
+        outputScroll.setAlignmentX(Component.LEFT_ALIGNMENT);
+        outputScroll.setPreferredSize(new Dimension(440, 220));
+        outputScroll.setMaximumSize(new Dimension(Integer.MAX_VALUE, 220));
+        form.add(outputScroll);
 
-        JScrollPane scrollPane = new JScrollPane(output);
+        add(new JScrollPane(form));
+    }
 
-        // REGISTER CUSTOMER
-        register.addActionListener(e -> {
+    // ---------- Customer actions ----------
 
-            try {
-
-                if (firstName.getText().trim().isEmpty()
-                        || surname.getText().trim().isEmpty()
-                        || address.getText().trim().isEmpty()
-                        || username.getText().trim().isEmpty()
-                        || password.getPassword().length == 0) {
-
-                    throw new IllegalArgumentException(
-                        "Please complete all customer details."
-                    );
-                }
-
-                Customer newCustomer = new Customer(
-                    0,
+    private void registerCustomer() {
+        try {
+            if (firstName.getText().isBlank() || surname.getText().isBlank()
+                    || address.getText().isBlank() || username.getText().isBlank()
+                    || password.getPassword().length == 0) {
+                throw new IllegalArgumentException("Please complete all customer details.");
+            }
+            Customer c = new Customer(0,
                     firstName.getText().trim(),
                     surname.getText().trim(),
                     address.getText().trim(),
                     username.getText().trim(),
-                    new String(password.getPassword())
-                );
+                    new String(password.getPassword()));
+            c.setCustomerType(customerTypeBox.getSelectedIndex() == 1 ? "COMPANY" : "INDIVIDUAL");
 
-                // Save customer in database
-                customer = customerDAO.save(newCustomer);
-
-                output.setText(
-                    "Customer registered successfully!\n\n"
+            customer = customerDAO.save(c);
+            output.setText("Registered " + (customer.isCompany() ? "company" : "customer") + " successfully.\n"
                     + "Customer ID: " + customer.getCustomerId()
                     + "\nName: " + customer.getFullName()
-                    + "\nUsername: " + customer.getUsername()
-                );
+                    + "\nType: " + customer.getCustomerType()
+                    + "\nUsername: " + customer.getUsername());
+        } catch (Exception ex) {
+            output.setText("Registration failed: " + ex.getMessage());
+        }
+    }
 
-            } catch (Exception ex) {
+    private void logIn() {
+        try {
+            customer = loginController.handleLogin(username.getText(), new String(password.getPassword()));
+            output.setText("Logged in as " + customer.getFullName()
+                    + " (" + customer.getCustomerType() + ")\n"
+                    + "Accounts: " + customer.getAccounts().size()
+                    + "\n\nUse Show Balances & History to see details.");
+        } catch (Exception ex) {
+            output.setText("Login failed: " + ex.getMessage());
+        }
+    }
 
-                output.setText("Registration failed: " + ex.getMessage());
+    // ---------- Account actions ----------
+
+    private void openAccount() {
+        if (!requireCustomer()) {
+            return;
+        }
+        try {
+            String type = ((String) accountTypeBox.getSelectedItem()).toUpperCase();
+            double opening = amount.getText().isBlank() ? 0 : Double.parseDouble(amount.getText().trim());
+            if (opening < 0) {
+                throw new IllegalArgumentException("Opening amount cannot be negative.");
             }
-        });
+            if (type.equals("INVESTMENT") && opening < INVESTMENT_MINIMUM) {
+                throw new IllegalArgumentException(
+                        "An Investment account needs an opening deposit of at least BWP 500.00. "
+                        + "Type it in the Amount box.");
+            }
 
-        // OPEN ACCOUNT
-        openAccount.addActionListener(e -> {
-
-            try {
-
-                if (customer == null) {
+            String employer = null;
+            String employerAddr = null;
+            if (type.equals("CHEQUE")) {
+                employer = employerName.getText().trim();
+                employerAddr = employerAddress.getText().trim();
+                if (employer.isEmpty() || employerAddr.isEmpty()) {
                     throw new IllegalArgumentException(
-                        "Register a customer first."
-                    );
+                            "A Cheque account needs the employer name and address.");
                 }
-
-                String type = (String) accountType.getSelectedItem();
-
-                Account account = accountController.openAccount(
-                    customer,
-                    type.toUpperCase(),
-                    type.equals("Investment") ? 500.0 : 0.0,
-                    "Gaborone",
-                    "",
-                    ""
-                );
-
-                output.setText(
-                    "Account opened successfully!\n\n"
-                    + "Account Holder: " + customer.getFullName()
-                    + "\nAccount Number: " + account.getAccountNumber()
-                    + "\nAccount Type: " + account.getAccountType()
-                    + "\nBalance: " + account.getBalance()
-                );
-
-            } catch (Exception ex) {
-
-                output.setText("Account error: " + ex.getMessage());
             }
-        });
 
-        // DEPOSIT
-        deposit.addActionListener(e -> {
+            Account acc = accountController.openAccount(customer, type, opening, BRANCH, employer, employerAddr);
+            output.setText("Opened " + type + " account " + acc.getAccountNumber()
+                    + "\nOpening balance: BWP " + money(acc.getBalance()));
+        } catch (NumberFormatException ex) {
+            output.setText("Could not open account: the Amount box must contain a number.");
+        } catch (Exception ex) {
+            output.setText("Could not open account: " + ex.getMessage());
+        }
+    }
 
-            try {
+    private void deposit() {
+        Account acc = chooseAccount("Deposit into which account?");
+        if (acc == null) {
+            return;
+        }
+        try {
+            double value = parseAmount();
+            accountController.deposit(acc, value, "Deposit");
+            output.setText("Deposited BWP " + money(value) + " into " + acc.getAccountNumber()
+                    + "\nNew balance: BWP " + money(acc.getBalance()));
+        } catch (Exception ex) {
+            output.setText("Deposit failed: " + ex.getMessage());
+        }
+    }
 
-                if (customer == null || customer.getAccounts().isEmpty()) {
-                    throw new IllegalArgumentException(
-                        "Open an account first."
-                    );
-                }
-
-                double value = Double.parseDouble(amount.getText());
-
-                Account account = customer.getAccounts().get(0);
-
-                accountController.deposit(
-                    account,
-                    value,
-                    "Cash Deposit"
-                );
-
-                output.setText(
-                    "Deposit successful!\nNew Balance: "
-                    + account.getBalance()
-                );
-
-            } catch (Exception ex) {
-
-                output.setText("Deposit error: " + ex.getMessage());
+    private void withdraw() {
+        Account acc = chooseAccount("Withdraw from which account?");
+        if (acc == null) {
+            return;
+        }
+        try {
+            double value = parseAmount();
+            if (acc.getAccountType().equalsIgnoreCase("SAVINGS")) {
+                output.setText("Withdrawal refused: Savings accounts do not allow withdrawals.");
+                return;
             }
-        });
+            accountController.withdraw(acc, value);
+            output.setText("Withdrew BWP " + money(value) + " from " + acc.getAccountNumber()
+                    + "\nNew balance: BWP " + money(acc.getBalance()));
+        } catch (Exception ex) {
+            output.setText("Withdrawal refused: " + ex.getMessage());
+        }
+    }
 
-        // WITHDRAW
-        withdraw.addActionListener(e -> {
+    private void payInterest() {
+        Account acc = chooseAccount("Pay monthly interest to which account?");
+        if (acc == null) {
+            return;
+        }
+        try {
+            double interest = accountController.payMonthlyInterest(acc);
+            output.setText("Interest paid to " + acc.getAccountNumber()
+                    + ": BWP " + money(interest)
+                    + "\nNew balance: BWP " + money(acc.getBalance()));
+        } catch (Exception ex) {
+            output.setText("Interest not paid: " + ex.getMessage());
+        }
+    }
 
-            try {
+    private void showHistory() {
+        if (!requireCustomer()) {
+            return;
+        }
+        output.setText(reportDAO.buildReport(customer.getCustomerId()));
+    }
 
-                if (customer == null || customer.getAccounts().isEmpty()) {
-                    throw new IllegalArgumentException(
-                        "Open an account first."
-                    );
-                }
+    // ---------- Helpers ----------
 
-                double value = Double.parseDouble(amount.getText());
+    private boolean requireCustomer() {
+        if (customer == null) {
+            output.setText("Register or log in first.");
+            return false;
+        }
+        return true;
+    }
 
-                Account account = customer.getAccounts().get(0);
+    private Account chooseAccount(String prompt) {
+        if (!requireCustomer()) {
+            return null;
+        }
+        List<Account> accounts = customer.getAccounts();
+        if (accounts.isEmpty()) {
+            output.setText("This customer has no accounts yet. Open an account first.");
+            return null;
+        }
+        String[] options = new String[accounts.size()];
+        for (int i = 0; i < accounts.size(); i++) {
+            options[i] = accounts.get(i).getAccountNumber()
+                    + " (" + accounts.get(i).getAccountType() + ")";
+        }
+        String choice = (String) JOptionPane.showInputDialog(this, prompt, "Choose Account",
+                JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
+        if (choice == null) {
+            return null;
+        }
+        return accounts.get(Arrays.asList(options).indexOf(choice));
+    }
 
-                accountController.withdraw(account, value);
+    private double parseAmount() {
+        String text = amount.getText().trim();
+        if (text.isEmpty()) {
+            throw new IllegalArgumentException("Type an amount in the Amount box first.");
+        }
+        double value;
+        try {
+            value = Double.parseDouble(text);
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException("The Amount box must contain a number, for example 500.");
+        }
+        if (value <= 0) {
+            throw new IllegalArgumentException("Amount must be more than zero.");
+        }
+        return value;
+    }
 
-                output.setText(
-                    "Withdrawal successful!\nNew Balance: "
-                    + account.getBalance()
-                );
+    private String money(double value) {
+        return String.format("%.2f", value);
+    }
 
-            } catch (Exception ex) {
+    private JTextField field(String label) {
+        JTextField f = new JTextField();
+        f.setBorder(BorderFactory.createTitledBorder(label));
+        return f;
+    }
 
-                output.setText("Withdrawal error: " + ex.getMessage());
-            }
-        });
+    private JLabel header(String text) {
+        JLabel l = new JLabel(text);
+        l.setFont(new Font("Arial", Font.BOLD, 14));
+        return l;
+    }
 
-        // ADD COMPONENTS
-        panel.add(title);
-        panel.add(firstName);
-        panel.add(surname);
-        panel.add(address);
-        panel.add(username);
-        panel.add(password);
-        panel.add(register);
-        panel.add(accountType);
-        panel.add(openAccount);
-        panel.add(amount);
-        panel.add(deposit);
-        panel.add(withdraw);
-        panel.add(scrollPane);
+    private JButton button(String text, ActionListener action) {
+        JButton b = new JButton(text);
+        b.addActionListener(action);
+        return b;
+    }
 
-        add(panel);
-
-        setVisible(true);
+    private void addRow(JPanel panel, JComponent component) {
+        component.setAlignmentX(Component.LEFT_ALIGNMENT);
+        int height = component.getPreferredSize().height;
+        component.setMaximumSize(new Dimension(Integer.MAX_VALUE, height));
+        panel.add(component);
+        panel.add(Box.createVerticalStrut(8));
     }
 
     public static void main(String[] args) {
         DatabaseConnection.initializeDatabase();
-        SwingUtilities.invokeLater(() -> new BankingGUI());
+        SwingUtilities.invokeLater(() -> new BankingGUI().setVisible(true));
     }
 }
